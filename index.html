@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Prestaciones Codelco</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d2e;
+    --surface2: #242740;
+    --border: #2e3250;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --accent: #6366f1;
+    --accent2: #22d3ee;
+    --green: #10b981;
+    --orange: #f59e0b;
+    --red: #ef4444;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* Header */
+  .header { background: linear-gradient(135deg, #1a1d2e 0%, #16213e 100%); border-bottom: 1px solid var(--border); padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; }
+  .header-title { display: flex; align-items: center; gap: 14px; }
+  .header-title svg { flex-shrink: 0; }
+  .header h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
+  .header p { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+  .header-badge { background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
+
+  /* Controls */
+  .controls { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 32px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .ctrl-group { display: flex; align-items: center; gap: 8px; }
+  .ctrl-label { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  .btn-group { display: flex; }
+  .btn-group button { background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: 0.8rem; padding: 6px 14px; cursor: pointer; transition: all 0.15s; }
+  .btn-group button:first-child { border-radius: 6px 0 0 6px; }
+  .btn-group button:last-child { border-radius: 0 6px 6px 0; }
+  .btn-group button:not(:first-child) { border-left: none; }
+  .btn-group button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn-group button:hover:not(.active) { background: var(--border); color: var(--text); }
+
+  /* KPI Cards */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; padding: 24px 32px 0; }
+  .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; position: relative; overflow: hidden; }
+  .kpi-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; border-radius:12px 12px 0 0; }
+  .kpi-card.indigo::before { background: var(--accent); }
+  .kpi-card.cyan::before { background: var(--accent2); }
+  .kpi-card.green::before { background: var(--green); }
+  .kpi-card.orange::before { background: var(--orange); }
+  .kpi-label { font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .kpi-value { font-size: 2rem; font-weight: 800; color: #fff; margin: 6px 0 4px; line-height: 1; }
+  .kpi-sub { font-size: 0.78rem; color: var(--muted); }
+  .kpi-icon { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); opacity: 0.15; font-size: 2.5rem; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 2px; padding: 20px 32px 0; }
+  .tab { background: none; border: none; color: var(--muted); font-size: 0.85rem; padding: 8px 16px; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s; font-weight: 500; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* Panels */
+  .panel { display: none; padding: 20px 32px 32px; }
+  .panel.active { display: block; }
+
+  /* Chart grid */
+  .chart-grid { display: grid; gap: 20px; }
+  .chart-grid.cols2 { grid-template-columns: 1fr 1fr; }
+  .chart-grid.cols3 { grid-template-columns: 1fr 1fr 1fr; }
+  @media (max-width: 900px) {
+    .chart-grid.cols2, .chart-grid.cols3 { grid-template-columns: 1fr; }
+  }
+  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .chart-card.full { grid-column: 1 / -1; }
+  .chart-title { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+  .chart-title span { color: var(--muted); font-weight: 400; font-size: 0.75rem; }
+  .chart-wrap { position: relative; }
+
+  /* Table */
+  .data-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  .data-table th { text-align: left; padding: 8px 12px; background: var(--surface2); color: var(--muted); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
+  .data-table td { padding: 8px 12px; border-bottom: 1px solid #1e2235; color: var(--text); }
+  .data-table tr:hover td { background: #1e2235; }
+  .bar-inline { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent); vertical-align: middle; margin-right: 8px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 600; }
+  .badge.gm { background: rgba(34,211,238,0.15); color: var(--accent2); }
+  .badge.rt { background: rgba(99,102,241,0.15); color: var(--accent); }
+  .scrollable { max-height: 380px; overflow-y: auto; }
+  .scrollable::-webkit-scrollbar { width: 4px; }
+  .scrollable::-webkit-scrollbar-track { background: transparent; }
+  .scrollable::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-title">
+    <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+      <rect width="40" height="40" rx="10" fill="#6366f1" opacity="0.2"/>
+      <path d="M10 28 L18 18 L24 24 L30 14" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="18" cy="18" r="2" fill="#22d3ee"/>
+      <circle cx="24" cy="24" r="2" fill="#22d3ee"/>
+      <circle cx="30" cy="14" r="2" fill="#22d3ee"/>
+    </svg>
+    <div>
+      <h1>Dashboard Prestaciones Codelco</h1>
+      <p>Bulks 2024–2025 · Pólizas RT y GM · MetLife</p>
+    </div>
+  </div>
+  <div class="header-badge">41.092 registros</div>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+  <div class="ctrl-group">
+    <span class="ctrl-label">Año</span>
+    <div class="btn-group" id="yearFilter">
+      <button class="active" data-year="all">Todos</button>
+      <button data-year="2024">2024</button>
+      <button data-year="2025">2025</button>
+    </div>
+  </div>
+  <div class="ctrl-group">
+    <span class="ctrl-label">Métrica</span>
+    <div class="btn-group" id="metricFilter">
+      <button class="active" data-metric="cnt">Prestaciones</button>
+      <button data-metric="val">Valor MM$</button>
+    </div>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="kpi-grid">
+  <div class="kpi-card indigo">
+    <div class="kpi-label">Total Prestaciones</div>
+    <div class="kpi-value" id="kpi-total">41.092</div>
+    <div class="kpi-sub" id="kpi-total-sub">2024 + 2025</div>
+    <div class="kpi-icon">📋</div>
+  </div>
+  <div class="kpi-card cyan">
+    <div class="kpi-label">Valor Total</div>
+    <div class="kpi-value" id="kpi-valor">$2.067</div>
+    <div class="kpi-sub">Millones de pesos</div>
+    <div class="kpi-icon">💰</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Póliza RT</div>
+    <div class="kpi-value" id="kpi-rt">23.740</div>
+    <div class="kpi-sub" id="kpi-rt-sub">57,8% del total · $948,7 MM</div>
+    <div class="kpi-icon">🏥</div>
+  </div>
+  <div class="kpi-card orange">
+    <div class="kpi-label">Póliza GM</div>
+    <div class="kpi-value" id="kpi-gm">17.352</div>
+    <div class="kpi-sub" id="kpi-gm-sub">42,2% del total · $1.118,3 MM</div>
+    <div class="kpi-icon">🦷</div>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab active" data-tab="tendencia">📈 Tendencia Mensual</button>
+  <button class="tab" data-tab="ciudad">🏙️ Por Ciudad</button>
+  <button class="tab" data-tab="clinica">🏥 Por Clínica</button>
+  <button class="tab" data-tab="especialidad">🦷 Por Especialidad</button>
+  <button class="tab" data-tab="estado">📊 Por Estado</button>
+</div>
+
+<!-- Panel: Tendencia -->
+<div class="panel active" id="panel-tendencia">
+  <div class="chart-grid">
+    <div class="chart-card full">
+      <div class="chart-title">Prestaciones Mensuales por Año <span id="title-monthly"></span></div>
+      <div class="chart-wrap" style="height:280px"><canvas id="chartMonthly"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Valor Mensual (MM$)</div>
+      <div class="chart-wrap" style="height:220px"><canvas id="chartMonthlyVal"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Distribución Pólizas</div>
+      <div class="chart-wrap" style="height:220px"><canvas id="chartPolizas"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Panel: Ciudad -->
+<div class="panel" id="panel-ciudad">
+  <div class="chart-grid">
+    <div class="chart-card full">
+      <div class="chart-title">Prestaciones por Ciudad <span id="title-ciudad"></span></div>
+      <div class="chart-wrap" style="height:300px"><canvas id="chartCiudad"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Comparativo 2024 vs 2025 por Ciudad</div>
+      <div class="chart-wrap" style="height:300px"><canvas id="chartCiudadYear"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Ranking Ciudades</div>
+      <div class="scrollable">
+        <table class="data-table" id="tableCiudad"></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Panel: Clínica -->
+<div class="panel" id="panel-clinica">
+  <div class="chart-grid">
+    <div class="chart-card full">
+      <div class="chart-title">Top 20 Clínicas por Prestaciones <span id="title-clinica"></span></div>
+      <div class="chart-wrap" style="height:340px"><canvas id="chartClinica"></canvas></div>
+    </div>
+    <div class="chart-card full">
+      <div class="chart-title">Comparativo 2024 vs 2025 — Top 10 Clínicas</div>
+      <div class="chart-wrap" style="height:280px"><canvas id="chartClinicaYear"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Panel: Especialidad -->
+<div class="panel" id="panel-especialidad">
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-title">Prestaciones por Especialidad</div>
+      <div class="chart-wrap" style="height:300px"><canvas id="chartEspPie"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Valor por Especialidad (MM$)</div>
+      <div class="chart-wrap" style="height:300px"><canvas id="chartEspVal"></canvas></div>
+    </div>
+    <div class="chart-card full">
+      <div class="chart-title">Resumen por Especialidad</div>
+      <table class="data-table" id="tableEsp"></table>
+    </div>
+  </div>
+</div>
+
+<!-- Panel: Estado -->
+<div class="panel" id="panel-estado">
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-title">Distribución por Estado Presupuesto</div>
+      <div class="chart-wrap" style="height:340px"><canvas id="chartEstado"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Resumen Estados</div>
+      <div class="scrollable">
+        <table class="data-table" id="tableEstado"></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== DATA =====================
+const D = {"total_rows":41092,"total_valor":2067.06,"years":[2024,2025],"months":["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"],"monthly_cnt":{"2024":[1467,1666,1311,1657,1536,1200,1592,1460,1215,1368,1058,1208],"2025":[2723,1895,2131,2080,2152,2120,2458,1860,1703,1797,1892,1543]},"monthly_val":{"2024":[82.15,87.37,70.65,86.0,69.96,59.74,80.29,70.44,60.26,61.56,44.08,60.62],"2025":[142.84,90.71,101.64,103.61,101.48,107.64,124.03,95.61,93.25,94.01,103.04,76.09]},"ciudades":["CALAMA","LA SERENA","ANTOFAGASTA","SANTIAGO","COQUIMBO","ARICA","CONCEPCION","IQUIQUE","CONCON","QUILLOTA","VINA DEL MAR","RANCAGUA","COPIAPO","VALPARAISO","LOS ANDES"],"ciudades_cnt":[19750,11089,4813,2695,1125,368,217,178,172,162,111,83,70,59,38],"ciudades_val":[1012.28,484.5,233.04,168.69,69.21,22.24,12.47,11.38,7.69,6.75,6.52,6.39,4.38,2.66,4.79],"ciudad_year":{"CALAMA":{"2024":8212,"2025":11538},"LA SERENA":{"2024":4553,"2025":6536},"ANTOFAGASTA":{"2024":2246,"2025":2567},"SANTIAGO":{"2024":1025,"2025":1670},"COQUIMBO":{"2024":180,"2025":945},"ARICA":{"2024":122,"2025":246},"CONCEPCION":{"2024":66,"2025":151},"IQUIQUE":{"2024":75,"2025":103},"CONCON":{"2024":46,"2025":126},"QUILLOTA":{"2024":15,"2025":147},"VINA DEL MAR":{"2024":52,"2025":59},"RANCAGUA":{"2024":36,"2025":47},"COPIAPO":{"2024":3,"2025":67},"VALPARAISO":{"2024":50,"2025":9},"LOS ANDES":{"2024":0,"2025":38}},"clinicas":["CLINICA SIEMPRE SONRIE","CLINICA IBELLE","DENTIS PRO LTDA","CLINICA DENTHUS","ALTO LOA E.I.R.L CODELCO","CLINICA DENTAL VIEDENT","CLINICA CERRO GRANDE","GRUPO ODONTOLÓGICO PROVIDENCIA","CENTRO MEDICO Y DENTAL SIEMPRE SONRIE S.P.A.","LE PAIGE - SOCIEDAD NOVONORTE","CLINICA CLIIMPLANT - SALARES","CLINICA INNOVA CONVENIO CODELCO","DENTIS PRO CODELCO","CLINICA DENTAL SABUREAU","LE PAIGE - SOCIEDAD JORQUERA PLAZA","CLINICA NOBELDENT","CLINICA ODONTOLOGICA BERNAREGGIO","SOCIEDAD ODONTOLOGICA G y G Ltda","CLÍNICA Sindicato de Trabajadores N°2 CODELCO","CLINICA ODONTOLOGICA DR CLAUDIO VENEGAS"],"clinicas_cnt":[5435,4472,4331,3862,3161,2525,2493,1635,1047,919,880,852,776,519,513,383,365,356,353,350],"clinicas_val":[345.98,190.26,178.29,180.64,130.75,93.74,100.21,93.13,74.6,33.77,68.6,57.67,34.98,18.52,24.88,31.75,15.73,19.97,13.22,15.41],"clinica_year":{"CLINICA SIEMPRE SONRIE":{"2024":2757,"2025":2678},"CLINICA IBELLE":{"2024":2075,"2025":2397},"DENTIS PRO LTDA":{"2024":2500,"2025":1831},"CLINICA DENTHUS":{"2024":1944,"2025":1918},"ALTO LOA E.I.R.L CODELCO":{"2024":1452,"2025":1709},"CLINICA DENTAL VIEDENT":{"2024":1249,"2025":1276},"CLINICA CERRO GRANDE":{"2024":463,"2025":2030},"GRUPO ODONTOLÓGICO PROVIDENCIA":{"2024":481,"2025":1154},"CENTRO MEDICO Y DENTAL SIEMPRE SONRIE S.P.A.":{"2024":0,"2025":1047},"LE PAIGE - SOCIEDAD NOVONORTE":{"2024":188,"2025":731},"CLINICA CLIIMPLANT - SALARES":{"2024":465,"2025":415},"CLINICA INNOVA CONVENIO CODELCO":{"2024":145,"2025":707},"DENTIS PRO CODELCO":{"2024":0,"2025":776},"CLINICA DENTAL SABUREAU":{"2024":92,"2025":427},"LE PAIGE - SOCIEDAD JORQUERA PLAZA":{"2024":342,"2025":171},"CLINICA NOBELDENT":{"2024":189,"2025":194},"CLINICA ODONTOLOGICA BERNAREGGIO":{"2024":174,"2025":191},"SOCIEDAD ODONTOLOGICA G y G Ltda":{"2024":36,"2025":320},"CLÍNICA Sindicato de Trabajadores N°2 CODELCO":{"2024":126,"2025":227},"CLINICA ODONTOLOGICA DR CLAUDIO VENEGAS":{"2024":31,"2025":319}},"especialidades":["PERIODONCIA","ORTODONCIA","CIRUJANO DENTISTA","RADIOLOGIA","SIN ESPECIALIDAD","REHABILITACION","IMPLANTOLOGIA","CIRUGIA BUCAL Y MAXILOFACIAL","ENDODONCIA","RADIOLOGIA ORAL Y MAXILOFACIAL","LABORATORIO","ODONTOPEDIATRIA"],"especialidades_cnt":[14056,6641,5694,4665,2342,2182,2081,1774,1618,26,8,3],"especialidades_val":[374.64,474.55,310.42,96.44,90.41,212.04,282.83,138.38,85.74,0.5,0.94,0.09],"polizas":["GM","RT"],"polizas_cnt":[17352,23740],"polizas_val":[1118.34,948.72],"estados":["FINALIZADO","CONTRALORIA INICIAL APROBADA PERO PACIENTE DESVINCULADO","CONTRALORIA INICIAL APROBADA NUNCA REPORTADO COMO FINALIZADO","CONTRALORIA INICIAL APROBADA PPTO CONTROLES DE ORTODONCIA","EJECUCION","RECHAZADO POR IMÁGENES QUE NO RESPALDAN LA NECESIDAD DE TRATAMIENTO","RECHAZADO POR DOS CONTROLES EN UN MES","RECHAZADO POR NO PRESENTARSE A CONTRALORIA INICIAL","RECHAZADO","RECHAZADO PACIENTE DESVINCULADO","CONTRALORIA INICIAL APROBADA EN ESPERA DE FINALIZACION","RECHAZADO POR NO CONTAR CON UF DISPONIBLES"],"estados_cnt":[32129,310,3374,1089,561,17,1,60,6,135,3408,2]};
+
+// ===================== STATE =====================
+let activeYear = 'all';
+let activeMetric = 'cnt';
+const charts = {};
+
+const COLORS = [
+  '#6366f1','#22d3ee','#10b981','#f59e0b','#ef4444',
+  '#8b5cf6','#ec4899','#14b8a6','#f97316','#84cc16',
+  '#06b6d4','#a855f7','#eab308','#3b82f6','#6b7280',
+  '#d946ef','#0ea5e9','#34d399','#fb923c','#a3e635'
+];
+
+const gridColor = 'rgba(46,50,80,0.8)';
+const textColor = '#8892a4';
+
+Chart.defaults.color = textColor;
+Chart.defaults.borderColor = gridColor;
+
+// ===================== HELPERS =====================
+function fmt(n) { return n.toLocaleString('es-CL'); }
+function fmtMM(n) { return '$' + n.toFixed(1) + ' MM'; }
+
+function sumArray(arr) { return arr.reduce((a,b)=>a+b,0); }
+
+function getMonthlyData(metric) {
+  if (activeYear === 'all') {
+    const key = metric === 'cnt' ? 'monthly_cnt' : 'monthly_val';
+    return D.years.map(y => ({ year: y, data: D[key][String(y)] }));
+  } else {
+    const key = metric === 'cnt' ? 'monthly_cnt' : 'monthly_val';
+    return [{ year: parseInt(activeYear), data: D[key][activeYear] }];
+  }
+}
+
+function getCiudadData(metric) {
+  if (activeYear === 'all') {
+    return metric === 'cnt' ? D.ciudades_cnt : D.ciudades_val;
+  }
+  return D.ciudades.map(c => {
+    const cy = D.ciudad_year[c];
+    if (!cy) return 0;
+    if (metric === 'cnt') return (cy[activeYear] || 0);
+    // val not per year available, use proportional
+    const total = sumArray(D.ciudades_cnt.slice(0, D.ciudades.indexOf(c)+1).slice(-1));
+    const idx = D.ciudades.indexOf(c);
+    const frac = (D.ciudades_cnt[idx] > 0) ? (cy[activeYear] || 0) / D.ciudades_cnt[idx] : 0;
+    return +(D.ciudades_val[idx] * frac).toFixed(2);
+  });
+}
+
+function getClinicaData(metric) {
+  if (activeYear === 'all') {
+    return metric === 'cnt' ? D.clinicas_cnt : D.clinicas_val;
+  }
+  return D.clinicas.map((c,i) => {
+    const cy = D.clinica_year[c];
+    if (!cy) return 0;
+    if (metric === 'cnt') return (cy[activeYear] || 0);
+    const frac = D.clinicas_cnt[i] > 0 ? (cy[activeYear] || 0) / D.clinicas_cnt[i] : 0;
+    return +(D.clinicas_val[i] * frac).toFixed(2);
+  });
+}
+
+// ===================== CHARTS =====================
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function buildChartMonthly() {
+  destroyChart('monthly');
+  const ctx = document.getElementById('chartMonthly').getContext('2d');
+  const series = getMonthlyData('cnt');
+  const datasets = series.map((s, i) => ({
+    label: String(s.year),
+    data: s.data,
+    borderColor: COLORS[i],
+    backgroundColor: COLORS[i] + '22',
+    tension: 0.4,
+    fill: true,
+    pointRadius: 4,
+    pointHoverRadius: 6,
+  }));
+  charts['monthly'] = new Chart(ctx, {
+    type: 'line',
+    data: { labels: D.months, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: textColor, font: { size: 12 } } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.parsed.y)} prestaciones` } }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => fmt(v) } }
+      }
+    }
+  });
+  const titleEl = document.getElementById('title-monthly');
+  if (titleEl) titleEl.textContent = activeYear === 'all' ? '(2024 y 2025)' : `(${activeYear})`;
+}
+
+function buildChartMonthlyVal() {
+  destroyChart('monthlyVal');
+  const ctx = document.getElementById('chartMonthlyVal').getContext('2d');
+  const series = D.years.map((y, i) => ({
+    label: String(y),
+    data: D.monthly_val[String(y)],
+    borderColor: COLORS[i],
+    backgroundColor: COLORS[i] + '22',
+    tension: 0.4,
+    fill: true,
+  }));
+  charts['monthlyVal'] = new Chart(ctx, {
+    type: 'line',
+    data: { labels: D.months, datasets: activeYear === 'all' ? series : [series.find(s => s.label === activeYear)] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: textColor, font: { size: 11 } } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: $${ctx.parsed.y} MM` } }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => '$'+v+' MM' } }
+      }
+    }
+  });
+}
+
+function buildChartPolizas() {
+  destroyChart('polizas');
+  const ctx = document.getElementById('chartPolizas').getContext('2d');
+  charts['polizas'] = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: D.polizas.map(p => p + ' (' + fmt(D.polizas_cnt[D.polizas.indexOf(p)]) + ')'),
+      datasets: [{
+        data: D.polizas_cnt,
+        backgroundColor: ['#22d3ee','#6366f1'],
+        borderColor: '#1a1d2e',
+        borderWidth: 3,
+        hoverOffset: 8,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: { position: 'bottom', labels: { color: textColor, padding: 16 } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${fmtMM(D.polizas_val[ctx.dataIndex])}` } }
+      }
+    }
+  });
+}
+
+function buildChartCiudad() {
+  destroyChart('ciudad');
+  const ctx = document.getElementById('chartCiudad').getContext('2d');
+  const data = getCiudadData(activeMetric);
+  const label = activeMetric === 'cnt' ? 'Prestaciones' : 'Valor MM$';
+  charts['ciudad'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: D.ciudades,
+      datasets: [{
+        label,
+        data,
+        backgroundColor: COLORS,
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => activeMetric === 'cnt' ? ` ${fmt(ctx.parsed.y)} prestaciones` : ` $${ctx.parsed.y} MM` } }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor, maxRotation: 45 } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor } }
+      }
+    }
+  });
+  const titleEl = document.getElementById('title-ciudad');
+  if (titleEl) titleEl.textContent = activeYear === 'all' ? '' : `(${activeYear})`;
+}
+
+function buildChartCiudadYear() {
+  destroyChart('ciudadYear');
+  const ctx = document.getElementById('chartCiudadYear').getContext('2d');
+  const top8 = D.ciudades.slice(0, 8);
+  charts['ciudadYear'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: top8,
+      datasets: D.years.map((y, i) => ({
+        label: String(y),
+        data: top8.map(c => D.ciudad_year[c] ? (D.ciudad_year[c][String(y)] || 0) : 0),
+        backgroundColor: COLORS[i] + 'cc',
+        borderRadius: 4,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: textColor } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.parsed.y)}` } }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor } }
+      }
+    }
+  });
+}
+
+function buildTableCiudad() {
+  const t = document.getElementById('tableCiudad');
+  const data = getCiudadData(activeMetric);
+  const maxVal = Math.max(...data);
+  let html = '<thead><tr><th>#</th><th>Ciudad</th><th>Prestaciones</th><th>Valor MM$</th><th>% Total</th></tr></thead><tbody>';
+  D.ciudades.forEach((c, i) => {
+    const cnt = D.ciudades_cnt[i];
+    const val = D.ciudades_val[i];
+    const pct = (cnt / D.total_rows * 100).toFixed(1);
+    const barW = Math.round(data[i] / maxVal * 80);
+    html += `<tr>
+      <td style="color:var(--muted)">${i+1}</td>
+      <td><b>${c}</b></td>
+      <td><span class="bar-inline" style="width:${barW}px"></span>${fmt(cnt)}</td>
+      <td>$${val} MM</td>
+      <td style="color:var(--muted)">${pct}%</td>
+    </tr>`;
+  });
+  html += '</tbody>';
+  t.innerHTML = html;
+}
+
+function buildChartClinica() {
+  destroyChart('clinica');
+  const ctx = document.getElementById('chartClinica').getContext('2d');
+  const data = getClinicaData(activeMetric);
+  const label = activeMetric === 'cnt' ? 'Prestaciones' : 'Valor MM$';
+  // Abbrev names
+  const labels = D.clinicas.map(c => c.length > 22 ? c.substring(0,22)+'…' : c);
+  charts['clinica'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label,
+        data,
+        backgroundColor: COLORS,
+        borderRadius: 5,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: ctx => D.clinicas[ctx[0].dataIndex],
+            label: ctx => activeMetric === 'cnt' ? ` ${fmt(ctx.parsed.x)} prestaciones` : ` $${ctx.parsed.x} MM`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 } } }
+      }
+    }
+  });
+  const titleEl = document.getElementById('title-clinica');
+  if (titleEl) titleEl.textContent = activeYear === 'all' ? '' : `(${activeYear})`;
+}
+
+function buildChartClinicaYear() {
+  destroyChart('clinicaYear');
+  const ctx = document.getElementById('chartClinicaYear').getContext('2d');
+  const top10 = D.clinicas.slice(0, 10);
+  const labels = top10.map(c => c.length > 18 ? c.substring(0,18)+'…' : c);
+  charts['clinicaYear'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: D.years.map((y, i) => ({
+        label: String(y),
+        data: top10.map(c => D.clinica_year[c] ? (D.clinica_year[c][String(y)] || 0) : 0),
+        backgroundColor: COLORS[i] + 'cc',
+        borderRadius: 4,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: textColor } },
+        tooltip: {
+          callbacks: {
+            title: ctx => top10[ctx[0].dataIndex],
+            label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.parsed.y)}`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => fmt(v) } }
+      }
+    }
+  });
+}
+
+function buildChartEsp() {
+  destroyChart('espPie');
+  destroyChart('espVal');
+  const ctxPie = document.getElementById('chartEspPie').getContext('2d');
+  const ctxVal = document.getElementById('chartEspVal').getContext('2d');
+  charts['espPie'] = new Chart(ctxPie, {
+    type: 'doughnut',
+    data: {
+      labels: D.especialidades,
+      datasets: [{
+        data: D.especialidades_cnt,
+        backgroundColor: COLORS,
+        borderColor: '#1a1d2e',
+        borderWidth: 2,
+        hoverOffset: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '55%',
+      plugins: {
+        legend: { position: 'right', labels: { color: textColor, font: { size: 11 }, boxWidth: 12, padding: 8 } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${fmt(ctx.parsed)}` } }
+      }
+    }
+  });
+  const sorted = D.especialidades.map((e,i) => ({name:e, val:D.especialidades_val[i]})).sort((a,b)=>b.val-a.val);
+  charts['espVal'] = new Chart(ctxVal, {
+    type: 'bar',
+    data: {
+      labels: sorted.map(e => e.name.length > 20 ? e.name.substring(0,20)+'…' : e.name),
+      datasets: [{
+        label: 'Valor MM$',
+        data: sorted.map(e => e.val),
+        backgroundColor: COLORS,
+        borderRadius: 5,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { title: ctx => sorted[ctx[0].dataIndex].name, label: ctx => ` $${ctx.parsed.x} MM` } }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => '$'+v } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 } } }
+      }
+    }
+  });
+
+  // Table
+  const t = document.getElementById('tableEsp');
+  let html = '<thead><tr><th>Especialidad</th><th>Prestaciones</th><th>Valor MM$</th><th>Ticket Prom.</th></tr></thead><tbody>';
+  D.especialidades.forEach((e,i) => {
+    const cnt = D.especialidades_cnt[i];
+    const val = D.especialidades_val[i];
+    const ticket = cnt > 0 ? Math.round(val * 1000000 / cnt).toLocaleString('es-CL') : '-';
+    html += `<tr><td><b>${e}</b></td><td>${fmt(cnt)}</td><td>$${val} MM</td><td>$${ticket}</td></tr>`;
+  });
+  html += '</tbody>';
+  t.innerHTML = html;
+}
+
+function buildChartEstado() {
+  destroyChart('estado');
+  const ctx = document.getElementById('chartEstado').getContext('2d');
+  // Simplify labels
+  const simplify = s => {
+    if (s === 'FINALIZADO') return 'Finalizado';
+    if (s.includes('EJECUCION')) return 'En Ejecución';
+    if (s.includes('RECHAZADO')) return s.replace('RECHAZADO', 'Rechazado');
+    if (s.includes('CONTRALORIA INICIAL APROBADA EN ESPERA')) return 'Aprobada - Espera fin.';
+    if (s.includes('CONTRALORIA INICIAL APROBADA PPTO CONTROLES')) return 'Aprobada - Controles Ortod.';
+    if (s.includes('CONTRALORIA INICIAL APROBADA NUNCA')) return 'Aprobada - No finalizado';
+    if (s.includes('CONTRALORIA INICIAL APROBADA PERO PACIENTE')) return 'Aprobada - Pac. desvinculado';
+    return s.substring(0, 30);
+  };
+  charts['estado'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: D.estados.map(simplify),
+      datasets: [{
+        label: 'Prestaciones',
+        data: D.estados_cnt,
+        backgroundColor: [
+          '#10b981','#6b7280','#f59e0b','#8b5cf6','#3b82f6',
+          '#ef4444','#ef4444','#ef4444','#ef4444','#ef4444','#22d3ee','#ef4444'
+        ],
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: ctx => D.estados[ctx[0].dataIndex],
+            label: ctx => ` ${fmt(ctx.parsed.x)} prestaciones`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => fmt(v) } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 } } }
+      }
+    }
+  });
+
+  const t = document.getElementById('tableEstado');
+  const total = sumArray(D.estados_cnt);
+  let html = '<thead><tr><th>Estado</th><th>Nº Prest.</th><th>%</th></tr></thead><tbody>';
+  const sorted = D.estados.map((e,i) => ({e, cnt: D.estados_cnt[i]})).sort((a,b)=>b.cnt-a.cnt);
+  sorted.forEach(({e, cnt}) => {
+    const pct = (cnt/total*100).toFixed(1);
+    html += `<tr><td style="max-width:260px;font-size:0.75rem">${e}</td><td>${fmt(cnt)}</td><td style="color:var(--muted)">${pct}%</td></tr>`;
+  });
+  html += '</tbody>';
+  t.innerHTML = html;
+}
+
+// ===================== KPI UPDATE =====================
+function updateKPIs() {
+  let total = 0, valor = 0, rt = 0, gm = 0;
+  if (activeYear === 'all') {
+    total = D.total_rows;
+    valor = D.total_valor;
+    rt = D.polizas_cnt[D.polizas.indexOf('RT')];
+    gm = D.polizas_cnt[D.polizas.indexOf('GM')];
+  } else {
+    const cntArr = D.monthly_cnt[activeYear];
+    const valArr = D.monthly_val[activeYear];
+    total = sumArray(cntArr);
+    valor = sumArray(valArr);
+    // approximate RT/GM by ratio
+    const rtRatio = D.polizas_cnt[D.polizas.indexOf('RT')] / D.total_rows;
+    const gmRatio = D.polizas_cnt[D.polizas.indexOf('GM')] / D.total_rows;
+    rt = Math.round(total * rtRatio);
+    gm = Math.round(total * gmRatio);
+  }
+  document.getElementById('kpi-total').textContent = fmt(total);
+  document.getElementById('kpi-total-sub').textContent = activeYear === 'all' ? '2024 + 2025' : activeYear;
+  document.getElementById('kpi-valor').textContent = '$' + fmt(Math.round(valor));
+  document.getElementById('kpi-rt').textContent = fmt(rt);
+  document.getElementById('kpi-gm').textContent = fmt(gm);
+}
+
+// ===================== RENDER ALL =====================
+function renderAll() {
+  updateKPIs();
+  buildChartMonthly();
+  buildChartMonthlyVal();
+  buildChartPolizas();
+  buildChartCiudad();
+  buildChartCiudadYear();
+  buildTableCiudad();
+  buildChartClinica();
+  buildChartClinicaYear();
+  buildChartEsp();
+  buildChartEstado();
+}
+
+// ===================== EVENT LISTENERS =====================
+document.querySelectorAll('#yearFilter button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#yearFilter button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeYear = btn.dataset.year;
+    renderAll();
+  });
+});
+
+document.querySelectorAll('#metricFilter button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#metricFilter button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeMetric = btn.dataset.metric;
+    renderAll();
+  });
+});
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ===================== INIT =====================
+renderAll();
+</script>
+</body>
+</html>
